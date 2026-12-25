@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>شبیه‌ساز نقشه</title>
+<link rel="stylesheet" href="/static/vendor/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap">
+<style>
+  :root {
+    --bg: rgba(255, 255, 255, .82);
+    --text: #1c2430;
+    --muted: #6b7686;
+    --line: rgba(0, 0, 0, .09);
+    --field: #f2f5f9;
+    --primary: #1769aa;
+    --primary-soft: rgba(23, 105, 170, .12);
+    --ok: #1b8a4b;
+    --err: #c62828;
+    --shadow: 0 10px 35px rgba(20, 30, 50, .18);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: rgba(24, 29, 38, .82);
+      --text: #e8edf4;
+      --muted: #97a3b6;
+      --line: rgba(255, 255, 255, .1);
+      --field: #262d3a;
+      --primary: #4da3e8;
+      --primary-soft: rgba(77, 163, 232, .16);
+      --ok: #55c783;
+      --err: #ff6b6b;
+      --shadow: 0 10px 35px rgba(0, 0, 0, .5);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font-family: Vazirmatn, Tahoma, sans-serif; color: var(--text); }
+  #map { position: fixed; inset: 0; }
+
+  /* پنل شناور */
+  #panel {
+    position: fixed; top: 16px; right: 16px; z-index: 1000;
+    width: 340px; max-height: calc(100vh - 32px); overflow-y: auto;
+    padding: 16px; border-radius: 20px;
+    background: var(--bg); border: 1px solid var(--line);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: var(--shadow);
+    animation: slideIn .5s ease both;
+  }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
+
+  h1 { font-size: 18px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+  .sub { margin: 0 0 14px; font-size: 12px; color: var(--muted); }
+
+  .field { position: relative; margin-bottom: 10px; }
+  .field .dot {
+    position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+    width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .dot.start { background: #1fa85a; } .dot.end { background: #e5393b; }
+  input[type=text], input:not([type]) {
+    width: 100%; padding: 11px 34px 11px 12px; font: inherit; font-size: 14px;
+    color: var(--text); background: var(--field);
+    border: 1.5px solid transparent; border-radius: 12px; outline: none;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  input:focus { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
+
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+  .seg { flex: 1; display: flex; background: var(--field); border-radius: 12px; padding: 3px; }
+  .seg input { display: none; }
+  .seg label {
+    flex: 1; text-align: center; padding: 8px 0; font-size: 13px; font-weight: 600;
+    border-radius: 9px; cursor: pointer; color: var(--muted); transition: all .2s;
+  }
+  .seg input:checked + label { background: var(--primary); color: #fff; box-shadow: 0 3px 10px var(--primary-soft); }
+
+  button {
+    font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+    padding: 9px 14px; border-radius: 12px; border: 1.5px solid var(--line);
+    background: transparent; color: var(--text); transition: transform .15s, background .2s;
+  }
+  button:hover { background: var(--primary-soft); }
+  button:active { transform: scale(.95); }
+
+  /* نشان وضعیت */
+  #status {
+    display: flex; align-items: center; gap: 8px; margin-top: 14px;
+    padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600;
+    background: var(--primary-soft); color: var(--primary); transition: all .25s;
+  }
+  #status.ok { background: rgba(27, 138, 75, .14); color: var(--ok); }
+  #status.error { background: rgba(198, 40, 40, .13); color: var(--err); }
+  .spinner {
+    width: 14px; height: 14px; border-radius: 50%; display: none;
+    border: 2px solid currentColor; border-top-color: transparent;
+    animation: spin .7s linear infinite;
+  }
+  #status.loading .spinner { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* کارت‌های آمار */
+  #stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  #stats[hidden] { display: none; }
+  .stat {
+    background: var(--field); border-radius: 12px; padding: 10px 6px; text-align: center;
+    animation: pop .4s ease both;
+  }
+  .stat:nth-child(2) { animation-delay: .08s; } .stat:nth-child(3) { animation-delay: .16s; }
+  .stat b { display: block; font-size: 16px; direction: ltr; }
+  .stat span { font-size: 11px; color: var(--muted); }
+  @keyframes pop { from { opacity: 0; transform: scale(.85) translateY(8px); } to { opacity: 1; transform: none; } }
+  #algoName { margin-top: 8px; font-size: 12px; color: var(--muted); text-align: center; }
+
+  .hint { margin-top: 12px; font-size: 12px; color: var(--muted); line-height: 1.8; }
+
+  /* پیام شناور */
+  #toast {
+    position: fixed; bottom: 28px; left: 50%; z-index: 2000;
+    transform: translate(-50%, 30px); opacity: 0; pointer-events: none;
+    background: #c62828; color: #fff; padding: 12px 20px; border-radius: 14px;
+    font-size: 14px; font-weight: 600; box-shadow: var(--shadow);
+    transition: all .35s ease; max-width: 90vw; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* نشانگرها و خط مسیر */
+  .pin { width: 26px; height: 26px; }
+  .pin i {
+    display: block; width: 26px; height: 26px; border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg); border: 3px solid #fff;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+    animation: drop .4s cubic-bezier(.3, 1.6, .5, 1) both;
+  }
+  .pin.start i { background: #1fa85a; } .pin.end i { background: #e5393b; }
+  @keyframes drop { from { opacity: 0; transform: translateY(-24px) rotate(-45deg); } to { opacity: 1; transform: rotate(-45deg); } }
+  .route-line { stroke-dasharray: 12 10; animation: flow 1s linear infinite; stroke-linecap: round; }
+  @keyframes flow { to { stroke-dashoffset: -22; } }
+
+  /* موبایل */
+  @media (max-width: 640px) {
+    #panel { top: auto; bottom: 0; right: 0; left: 0; width: 100%; max-height: 55vh; border-radius: 20px 20px 0 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="panel">
+  <h1>🗺️ مسیریاب</h1>
+  <p class="sub">روی نقشه کلیک کنید یا نام مکان را جستجو کنید</p>
+
+  <div class="field">
+    <span class="dot start"></span>
+    <input id="q-start" list="dl-start" placeholder="مبدأ (نام مکان)" autocomplete="off">
+    <datalist id="dl-start"></datalist>
+  </div>
+  <div class="field">
+    <span class="dot end"></span>
+    <input id="q-end" list="dl-end" placeholder="مقصد" autocomplete="off">
+    <datalist id="dl-end"></datalist>
+  </div>
+
+  <div class="row">
+    <div class="seg" role="radiogroup" aria-label="الگوریتم">
+      <input type="radio" name="algo" id="a-astar" value="astar" checked><label for="a-astar">A*</label>
+      <input type="radio" name="algo" id="a-dij" value="dijkstra"><label for="a-dij">Dijkstra</label>
+    </div>
+    <button id="reset" type="button">↺ از نو</button>
+  </div>
+
+  <div id="status"><span class="spinner"></span><span id="status-text"></span></div>
+
+  <div id="stats" hidden>
+    <div class="stat"><b id="s-dist">-</b><span>فاصله</span></div>
+    <div class="stat"><b id="s-vis">-</b><span>گره بازدیدشده</span></div>
+    <div class="stat"><b id="s-time">-</b><span>زمان اجرا</span></div>
+  </div>
+  <div id="algoName"></div>
+
+  <p class="hint">
+    کلیک اول: مبدأ · کلیک دوم: مقصد · کلیک سوم: شروع دوباره<br>
+    مستطیل نارنجی، محدوده‌ی داده‌ی مسیریابی است.
+  </p>
+</div>
+
+<div id="toast" role="alert"></div>
+
+<script src="/static/vendor/leaflet.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+const map = L.map('map', { zoomControl: false }).setView([35.6892, 51.3890], 13);
+L.control.zoom({ position: 'bottomleft' }).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+
+let startPt = null, endPt = null, routeLayer = null, reqId = 0, toastTimer;
+const markers = {};
+
+const pinIcon = kind => L.divIcon({
+  className: 'pin ' + kind, html: '<i></i>', iconSize: [26, 26], iconAnchor: [13, 26]
+});
+
+function setStatus(msg, kind = 'info') {          // kind: info | loading | ok | error
+  $('status-text').textContent = msg;
+  $('status').className = kind;
+}
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+function clearRoute() {
+  if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+  $('stats').hidden = true;
+  $('algoName').textContent = '';
+}
+
+function resetAll() {
+  reqId++;                                        // پاسخ‌های درحال‌انتظار نادیده گرفته شوند
+  clearRoute();
+  for (const k of Object.keys(markers)) { map.removeLayer(markers[k]); delete markers[k]; }
+  startPt = endPt = null;
+  $('q-start').value = $('q-end').value = '';
+  setStatus('مبدأ را انتخاب کنید');
+}
+
+function setPoint(kind, ll) {
+  clearRoute();
+  if (markers[kind]) map.removeLayer(markers[kind]);
+  markers[kind] = L.marker(ll, { icon: pinIcon(kind) }).addTo(map)
+    .bindTooltip(kind === 'start' ? 'مبدأ' : 'مقصد');
+  if (kind === 'start') startPt = ll; else endPt = ll;
+  if (startPt && endPt) requestRoute();
+  else setStatus(startPt ? 'مقصد را انتخاب کنید' : 'مبدأ را انتخاب کنید');
+}
+
+async function requestRoute() {
+  const id = ++reqId;
+  setStatus('در حال محاسبه...', 'loading');
+  try {
+    const response = await fetch('/route', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        start_lat: startPt.lat, start_lon: startPt.lng,
+        end_lat: endPt.lat, end_lon: endPt.lng,
+        algorithm: document.querySelector('input[name=algo]:checked').value
+      })
+    });
+    const route = await response.json().catch(() => ({ error: 'پاسخ نامعتبر از سرور' }));
+    if (id !== reqId) return;                     // درخواست قدیمی است
+    if (!response.ok) throw new Error(route.error || 'خطای ناشناخته');
+
+    clearRoute();
+    routeLayer = L.polyline(route.coordinates, {
+      color: '#1769aa', weight: 6, opacity: .9, className: 'route-line'
+    }).addTo(map);
+    map.fitBounds(routeLayer.getBounds(), { padding: [80, 80] });
+
+    const km = route.distance_m / 1000;
+    $('s-dist').textContent = km >= 1 ? km.toFixed(2) + ' km' : Math.round(route.distance_m) + ' m';
+    $('s-vis').textContent = route.visited_nodes;
+    $('s-time').textContent = route.time_ms + ' ms';
+    $('algoName').textContent = 'الگوریتم: ' + (route.algorithm === 'astar' ? 'A*' : 'Dijkstra');
+    $('stats').hidden = false;
+    setStatus('مسیر پیدا شد ✓', 'ok');
+  } catch (e) {
+    if (id !== reqId) return;
+    const msg = e instanceof TypeError ? 'ارتباط با سرور برقرار نشد' : e.message;
+    setStatus(msg, 'error');
+    toast(msg);
+  }
+}
+
+map.on('click', e => {
+  if (startPt && endPt) resetAll();
+  setPoint(startPt ? 'end' : 'start', e.latlng);
+});
+$('reset').addEventListener('click', resetAll);
+document.querySelectorAll('input[name=algo]').forEach(r =>
+  r.addEventListener('change', () => { if (startPt && endPt) requestRoute(); }));
+
+// جستجوی نام مکان با تکمیل خودکار (Trie در بک‌اند)
+function wireSearch(inputId, listId, kind) {
+  const input = $(inputId), list = $(listId);
+  let items = new Map(), timer;
+  input.addEventListener('input', () => {
+    const v = input.value;
+    if (items.has(v)) {                           // کاربر یکی از پیشنهادها را انتخاب کرد
+      const it = items.get(v);
+      const ll = L.latLng(it.lat, it.lon);
+      map.panTo(ll);
+      setPoint(kind, ll);
+      return;
+    }
+    clearTimeout(timer);
+    if (!v.trim()) return;
+    timer = setTimeout(async () => {
+      try {
+        const r = await fetch('/search?q=' + encodeURIComponent(v));
+        const arr = await r.json();
+        items = new Map();
+        list.replaceChildren();
+        for (const it of arr) {                   // مختصات، نام‌های تکراری را از هم جدا می‌کند
+          const label = `${it.name} (${it.lat.toFixed(4)}, ${it.lon.toFixed(4)})`;
+          items.set(label, it);
+          const o = document.createElement('option');
+          o.value = label;                        // امن: بدون innerHTML
+          list.appendChild(o);
+        }
+      } catch { /* پیشنهادی نمایش داده نمی‌شود */ }
+    }, 250);
+  });
+}
+wireSearch('q-start', 'dl-start', 'start');
+wireSearch('q-end', 'dl-end', 'end');
+
+// نمایش محدوده‌ی داده‌ی گراف
+fetch('/info')
+  .then(r => r.ok ? r.json() : null)
+  .then(info => {
+    if (!info) { setStatus('گراف بارگذاری نشده است', 'error'); return; }
+    L.rectangle(info.bounds, { color: '#e65100', weight: 1.5, fill: true, fillOpacity: .05, dashArray: '6' })
+      .addTo(map).bindTooltip('محدوده‌ی داده‌ی مسیریابی');
+    map.fitBounds(info.bounds, { padding: [60, 60] });
+  })
+  .catch(() => {});
+
+setStatus('مبدأ را انتخاب کنید');
+</script>
+</body>
+</html>
