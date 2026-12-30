@@ -8,7 +8,7 @@ from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")  # بدون نیاز به پنجره؛ فقط فایل تصویر می‌سازد
+matplotlib.use("Agg")   
 import matplotlib.pyplot as plt  # noqa: E402
 
 from kdtree import KDTree  # noqa: E402
@@ -43,13 +43,13 @@ def bench_kdtree(sizes=(1_000, 10_000, 100_000), queries=200):
         kd_res = [tree.nearest(qx, qy)[0] for qx, qy in qs]
         kd_ms = (time.perf_counter() - t0) * 1000 / queries
 
-        # جستجوی خطی روی نقاط بزرگ کند است؛ تعداد پرسش را کم می‌کنیم
+        
         q_lin = max(10, min(queries, 2_000_000 // n))
         t0 = time.perf_counter()
         lin_res = [_linear_nearest(pts, qx, qy) for qx, qy in qs[:q_lin]]
         lin_ms = (time.perf_counter() - t0) * 1000 / q_lin
 
-        # هر دو روش باید جواب یکسان بدهند
+        
         assert kd_res[:q_lin] == lin_res, "KD-Tree and linear search disagree!"
 
         rows.append({"n": n, "build_ms": build_ms, "kdtree_ms": kd_ms,
@@ -104,7 +104,7 @@ def bench_algorithms(graph_path, pairs=30, repeats=3):
         s, g = rng.sample(ids, 2)
         p_d, dist_d, vis_d = dijkstra(graph, s, g)
         if not p_d:
-            continue                              # مسیری وجود ندارد
+            continue                           
         p_a, dist_a, vis_a = astar(graph, s, g)
         assert abs(dist_d - dist_a) < 1e-6, f"Different distances for {s}->{g}"
 
