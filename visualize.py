@@ -1,17 +1,4 @@
-"""نمودارهای گزارش (بخش ج): همه‌ی اعداد از اجرای واقعی همین فایل می‌آیند.
-
-نمودار ۱: KD-Tree در برابر جستجوی خطی (۱٬۰۰۰ / ۱۰٬۰۰۰ / ۱۰۰٬۰۰۰ نقطه)
-نمودار ۲: Dijkstra در برابر A* روی گراف واقعی (گره‌های بازدیدشده و زمان اجرا)
-
-اجرا (از ریشه‌ی پروژه):
-    python visualize.py
-    python visualize.py --pairs 50 --graph data/map.pkl
-    python visualize.py --skip-kdtree        # فقط نمودار الگوریتم‌ها
-    python visualize.py --skip-algos         # فقط نمودار KD-Tree
-
-خروجی در پوشه‌ی report/ ذخیره می‌شود.
-برچسب‌های نمودار عمداً انگلیسی‌اند، چون matplotlib متن فارسی را راست‌به‌چپ درست نمایش نمی‌دهد.
-"""
+"""نمودارهای گزارش: KD-Tree در برابر جستجوی خطی، و Dijkstra در برابر A*."""
 import argparse
 import json
 import random
